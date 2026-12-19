@@ -151,14 +151,12 @@ void main() {
       );
     });
 
-    test('rejects a blank appspaceId before making a request', () async {
+    test('treats a blank appspaceId as left out (the key names the Appspace)', () async {
       final deferred = Deferred(clientReturning(200, okBody));
 
-      expect(
-        () => deferred.claimBySignals(appspaceId: '   '),
-        throwsA(isA<ArgumentError>()),
-      );
-      expect(sentUris, isEmpty);
+      await deferred.claimBySignals(appspaceId: '   ');
+      expect(sentUris, hasLength(1));
+      expect(sentBodies.single.containsKey('appspace_id'), isFalse);
     });
   });
 }

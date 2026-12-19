@@ -372,6 +372,7 @@ void main() {
   group('Tolinku client ecommerce', () {
     test('ecommerce accessor available after configure', () async {
       Tolinku.configure(
+        sendHello: false,
         apiKey: 'tolk_pub_test_key',
         baseUrl: 'https://links.example.com',
       );
@@ -404,6 +405,7 @@ void main() {
 
     test('configure creates a usable instance', () async {
       Tolinku.configure(
+        sendHello: false,
         apiKey: 'tolk_pub_test_key',
         baseUrl: 'https://links.example.com',
       );
@@ -421,6 +423,7 @@ void main() {
 
     test('dispose resets the singleton', () async {
       Tolinku.configure(
+        sendHello: false,
         apiKey: 'tolk_pub_test_key',
         baseUrl: 'https://links.example.com',
       );
@@ -436,6 +439,7 @@ void main() {
 
     test('reconfigure replaces existing instance', () async {
       Tolinku.configure(
+        sendHello: false,
         apiKey: 'tolk_pub_key_1',
         baseUrl: 'https://links1.example.com',
       );
@@ -446,6 +450,7 @@ void main() {
       await Tolinku.instance.dispose();
 
       Tolinku.configure(
+        sendHello: false,
         apiKey: 'tolk_pub_key_2',
         baseUrl: 'https://links2.example.com',
       );

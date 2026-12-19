@@ -35,6 +35,17 @@ public class TolinkuPlugin: NSObject, FlutterPlugin {
   }
 
   public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+    // The host app's version, so the SDK's start-up check-in is sent once per
+    // install and once per app update rather than on every launch. Marketing
+    // version and build number together: a new build is still an update.
+    if call.method == "getAppVersion" {
+      let info = Bundle.main.infoDictionary
+      let short = info?["CFBundleShortVersionString"] as? String ?? ""
+      let build = info?["CFBundleVersion"] as? String ?? ""
+      result(short.isEmpty && build.isEmpty ? nil : "\(short)+\(build)")
+      return
+    }
+
     guard call.method == "getDeviceSignals" else {
       result(FlutterMethodNotImplemented)
       return

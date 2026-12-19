@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.9.0
+
+### Added
+
+- A start-up check-in. After `configure`, the SDK sends one request in the
+  background to `/v1/api/sdk/hello` with the publishable key, so the dashboard
+  can show that the SDK started and the key is checked. In debug builds
+  (`kDebugMode`) it is sent on every configure and logs one line saying whether
+  the key works, such as `Tolinku ready: Appspace "Pantry" (publishable key)`,
+  or `Tolinku: <the reason>` when it doesn't. Release builds send it once per
+  install and once per app update (the app version is read by the bundled
+  Android and iOS plugins) and log nothing. It never blocks, never throws and
+  is tried once, with a ten second limit. Pass `sendHello: false` to
+  `configure` to turn it off.
+
+### Changed
+
+- The Appspace ID is optional on `claimDeferredLink`, `claimBySignals`,
+  `claimByToken` and `claim`. Deferred claims now send the publishable key
+  (`X-API-Key`), and the server takes the Appspace from it, so
+  `claimDeferredLink()` needs no arguments. Code that passes `appspaceId` keeps
+  compiling and still sends it; it must then be the key's own Appspace, or the
+  server answers 403. A blank `appspaceId` is now treated as left out
+  instead of throwing `ArgumentError`.
+
 ## 0.8.3
 
 ### Added

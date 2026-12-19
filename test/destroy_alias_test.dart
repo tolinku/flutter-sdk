@@ -13,7 +13,7 @@ void main() {
   });
 
   test('destroy tears the SDK down the same way dispose does', () async {
-    Tolinku.configure(apiKey: config.apiKey, baseUrl: config.baseUrl);
+    Tolinku.configure(apiKey: config.apiKey, baseUrl: config.baseUrl, sendHello: false);
     expect(Tolinku.isConfigured, isTrue);
 
     await Tolinku.instance.destroy();
@@ -21,19 +21,19 @@ void main() {
   });
 
   test('dispose still works and is not broken by the alias', () async {
-    Tolinku.configure(apiKey: config.apiKey, baseUrl: config.baseUrl);
+    Tolinku.configure(apiKey: config.apiKey, baseUrl: config.baseUrl, sendHello: false);
     await Tolinku.instance.dispose();
     expect(Tolinku.isConfigured, isFalse);
   });
 
   test('the SDK can be configured again after either name', () async {
-    Tolinku.configure(apiKey: config.apiKey, baseUrl: config.baseUrl);
+    Tolinku.configure(apiKey: config.apiKey, baseUrl: config.baseUrl, sendHello: false);
     await Tolinku.instance.destroy();
-    Tolinku.configure(apiKey: config.apiKey, baseUrl: config.baseUrl);
+    Tolinku.configure(apiKey: config.apiKey, baseUrl: config.baseUrl, sendHello: false);
     expect(Tolinku.isConfigured, isTrue);
 
     await Tolinku.instance.dispose();
-    Tolinku.configure(apiKey: config.apiKey, baseUrl: config.baseUrl);
+    Tolinku.configure(apiKey: config.apiKey, baseUrl: config.baseUrl, sendHello: false);
     expect(Tolinku.isConfigured, isTrue);
   });
 }

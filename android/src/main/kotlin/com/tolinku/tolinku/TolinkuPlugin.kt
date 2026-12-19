@@ -62,6 +62,38 @@ class TolinkuPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             return
         }
 
+        // The host app's version, so the SDK's start-up check-in is sent once
+        // per install and once per app update rather than on every launch.
+        // Version name and code together: a rebuild that bumps only the code is
+        // still an update.
+        if (call.method == METHOD_GET_APP_VERSION) {
+            val appContext = context
+            val version = try {
+                if (appContext == null) {
+                    null
+                } else {
+                    val pm = appContext.packageManager
+                    val info = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        pm.getPackageInfo(appContext.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getPackageInfo(appContext.packageName, 0)
+                    }
+                    val code = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                        info.longVersionCode
+                    } else {
+                        @Suppress("DEPRECATION")
+                        info.versionCode.toLong()
+                    }
+                    "${info.versionName ?: ""}+$code"
+                }
+            } catch (t: Throwable) {
+                null
+            }
+            result.success(version)
+            return
+        }
+
         if (call.method != METHOD_GET_REFERRER) {
             result.notImplemented()
             return
@@ -126,5 +158,6 @@ class TolinkuPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         const val CHANNEL_SIGNALS = "com.tolinku/device_signals"
         const val METHOD_GET_REFERRER = "getInstallReferrer"
         const val METHOD_GET_SIGNALS = "getDeviceSignals"
+        const val METHOD_GET_APP_VERSION = "getAppVersion"
     }
 }

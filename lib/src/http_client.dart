@@ -7,7 +7,7 @@ import 'package:http/http.dart' as http;
 import 'exceptions.dart';
 
 /// SDK version constant.
-const String tolinkuSdkVersion = '0.8.3';
+const String tolinkuSdkVersion = '0.9.0';
 
 /// Maximum number of retry attempts for failed requests.
 const int _maxRetries = 3;
@@ -160,12 +160,14 @@ class TolinkuHttpClient {
   /// the same click twice. The request goes to [origin] when given (a host
   /// other than the configured one), or to the configured base URL otherwise.
   /// Throws on a network error or when the time limit passes; any status,
-  /// including an error status, comes back as a response.
+  /// including an error status, comes back as a response. [timeout] replaces
+  /// the default limit.
   Future<http.Response> postOnce(
     String path, {
     String? origin,
     Map<String, dynamic>? body,
     bool authenticated = false,
+    Duration timeout = tolinkuOneShotTimeout,
   }) async {
     _checkDisposed();
     final Uri uri;
@@ -187,7 +189,7 @@ class TolinkuHttpClient {
           },
           body: body != null ? jsonEncode(body) : null,
         )
-        .timeout(tolinkuOneShotTimeout);
+        .timeout(timeout);
   }
 
   /// Sends a POST request that returns the raw response status and body,
