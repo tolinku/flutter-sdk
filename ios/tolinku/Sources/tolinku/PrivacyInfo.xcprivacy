@@ -62,7 +62,9 @@
       Dart. Apple's list has no category for coarse device characteristics, so
       they sit under Other Data Types. Sent only when claimDeferredLink or
       claimBySignals is called, held against a click rather than a person, and
-      not linked to an identity.
+      not linked to an identity. Tolinku Stamp's one-time code is the same kind
+      of data: read only after the person taps Paste, used once to find their
+      click, then discarded.
     -->
     <dict>
       <key>NSPrivacyCollectedDataType</key>

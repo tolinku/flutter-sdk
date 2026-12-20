@@ -1,4 +1,6 @@
 import 'exceptions.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device_signals.dart';
@@ -8,6 +10,8 @@ import 'install_referrer_native.dart';
 import 'http_client.dart';
 import 'models.dart';
 
+part 'stamp.dart';
+
 /// Provides deferred deep link claiming via the Tolinku API.
 class Deferred {
   /// Creates a [Deferred] instance backed by the given [httpClient].
@@ -15,10 +19,18 @@ class Deferred {
 
   final TolinkuHttpClient _httpClient;
 
+  /// Exact matching on iPhone through Apple's Paste button. See [Stamp].
+  Stamp get stamp => Stamp._(this);
+
   /// Claims a deferred deep link by its [token].
   ///
   /// Returns a [DeferredLink] if a match is found, or `null` if no deferred
   /// link exists for the given token.
+  ///
+  /// [appspaceId] is optional. The request carries the configured publishable
+  /// key, and the server takes the Appspace from it, so leave it out unless you
+  /// already pass it. When given, it is sent as before, and it must be the key's
+  /// own Appspace: a different one is refused with a 403.
   ///
   /// Throws [ArgumentError] if [token] is empty.
   /// Throws [TolinkuException] if the request fails for reasons other than
@@ -43,14 +55,13 @@ class Deferred {
     try {
       final data = await _httpClient.get(
         '/v1/api/deferred/claim',
-        // appspaceId narrows what the token may claim, never widens it, and it
-        // is what lets a failed claim be attributed: the default host resolves
-        // to no Appspace, so without it a miss belongs to nobody.
+        // The key names the Appspace, so a failed claim is attributed even on
+        // the default host. appspaceId, when given, is sent as before and must
+        // agree with the key.
         queryParams: {
           'token': token,
-          'appspace_id': ?appspaceId,
+          'appspace_id': ?_idOrNull(appspaceId),
         },
-        authenticated: false,
       );
       return DeferredLink.fromJson(data);
     } on TolinkuException catch (e) {
@@ -103,18 +114,23 @@ class Deferred {
   /// rather than counted as a failed comparison, so a signal that cannot be
   /// read costs nothing beyond a weaker match.
   ///
+  /// [appspaceId] is optional: the request carries the configured publishable
+  /// key, and the server takes the Appspace from it. Existing calls that pass
+  /// it keep working unchanged.
+  ///
   /// Returns `null` when nothing is waiting for this device, which is the
   /// ordinary outcome for an organic install.
   ///
   /// Throws [TolinkuException] if the server answers with anything other than a
   /// 404, and rethrows a network failure. Both are surfaced rather than
   /// swallowed, because the usual cause is a misconfiguration worth seeing: a
-  /// 403 means the Appspace ID is wrong or belongs to another domain. Wrap the
+  /// 401 means the API key is wrong, and a 403 means the Appspace ID passed
+  /// is not the key's Appspace. Wrap the
   /// call if a first launch must never fail on it. Nothing is recorded as
   /// attempted unless the server actually answered, so a claim lost to a bad
   /// connection is retried on the next launch rather than spent.
   Future<DeferredLink?> claimDeferredLink({
-    required String appspaceId,
+    String? appspaceId,
     String? timezone,
     String? language,
     int? screenWidth,
@@ -124,13 +140,7 @@ class Deferred {
     ReferrerProvider? referrerProvider,
     bool force = false,
   }) async {
-    if (appspaceId.trim().isEmpty) {
-      throw ArgumentError.value(
-        appspaceId,
-        'appspaceId',
-        'Appspace ID must not be empty.',
-      );
-    }
+    appspaceId = _idOrNull(appspaceId);
 
     // Claiming is a first-launch action, but nothing stops an app calling this
     // on every launch. Each repeat costs a request and records a miss, so a
@@ -184,6 +194,13 @@ class Deferred {
     return bySignals;
   }
 
+  /// A blank Appspace ID is what an unset config value looks like: treat it
+  /// as left out, so the key's Appspace is used (as the other Tolinku SDKs do).
+  static String? _idOrNull(String? appspaceId) {
+    final id = appspaceId?.trim();
+    return id == null || id.isEmpty ? null : id;
+  }
+
   static const String _claimedKey = 'tolinku_deferred_claimed';
 
   Future<bool> _alreadyAttempted() async {
@@ -213,7 +230,9 @@ class Deferred {
   /// done for you. Both are fully supported and neither is going away, so pick
   /// on how much you want the SDK to do.
   ///
-  /// [appspaceId] is required. The signals are read from the device, and any you
+  /// [appspaceId] is optional: the request carries the configured publishable
+  /// key and the server takes the Appspace from it. When given, it is sent as
+  /// before and must be the key's own Appspace. The signals are read from the device, and any you
   /// pass are used in preference to what is read, so pass one only when you hold
   /// a better value than the SDK can obtain.
   ///
@@ -225,11 +244,11 @@ class Deferred {
   ///
   /// Returns a [DeferredLink] if a match is found, or `null` otherwise.
   ///
-  /// Throws [ArgumentError] if [appspaceId] is empty.
+  /// A blank [appspaceId] is treated as left out.
   /// Throws [TolinkuException] if the request fails for reasons other than
   /// "not found".
   Future<DeferredLink?> claimBySignals({
-    required String appspaceId,
+    String? appspaceId,
     String? timezone,
     String? language,
     int? screenWidth,
@@ -237,17 +256,11 @@ class Deferred {
     double? devicePixelRatio,
     String? osVersion,
   }) async {
-    if (appspaceId.trim().isEmpty) {
-      throw ArgumentError.value(
-        appspaceId,
-        'appspaceId',
-        'Appspace ID must not be empty.',
-      );
-    }
+    appspaceId = _idOrNull(appspaceId);
 
     try {
       // Collected first, then overridden by anything the caller passed. Sending
-      // only the Appspace ID can never match, because the matcher compares only
+      // no signals can never match, because the matcher compares only
       // fields present on both the click and the claim and treats nothing
       // comparable as no match, so a caller who supplies less than the full set
       // is better served by the device's own values than by absence.
@@ -263,24 +276,27 @@ class Deferred {
       final data = await _httpClient.post(
         '/v1/api/deferred/claim-by-signals',
         body: {
-          'appspace_id': appspaceId,
+          'appspace_id': ?appspaceId,
           ...signals.toRequestBody(),
         },
-        authenticated: false,
       );
       return DeferredLink.fromJson(data);
     } on TolinkuException catch (e) {
       if (e.statusCode == 404) {
         // A genuine "nothing is waiting for this device". Expected on most calls.
         tolinkuDebugLog(
-          'claimBySignals: no match for appspaceId "$appspaceId". '
-          'If this never matches, confirm appspaceId is your Appspace ID '
-          '(copy it from the dashboard under Settings), not your subdomain or slug.',
+          appspaceId == null
+              ? 'claimBySignals: no match for this device.'
+              : 'claimBySignals: no match for appspaceId "$appspaceId". '
+                    'If this never matches, leave appspaceId out (the API key '
+                    'already names the Appspace), or confirm it is your Appspace '
+                    'ID, not your subdomain or slug.',
         );
         return null;
       }
-      // Anything else is a real problem the integrator needs to see. A 403 here
-      // means the appspaceId is wrong or belongs to another domain.
+      // Anything else is a real problem the integrator needs to see. A 401
+      // means the API key is wrong; a 403 means appspaceId is not the key's
+      // Appspace.
       tolinkuDebugLog(
         'claimBySignals failed: HTTP ${e.statusCode} ${e.message}',
       );

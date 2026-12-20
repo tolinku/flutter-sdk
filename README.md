@@ -33,7 +33,8 @@ flutter pub add tolinku
 ```dart
 import 'package:tolinku/tolinku.dart';
 
-// Configure the SDK (typically in main() or initState)
+// Configure the SDK (typically in main(), before runApp)
+WidgetsFlutterBinding.ensureInitialized();
 Tolinku.configure(apiKey: 'tolk_pub_your_api_key');
 
 // Identify a user
@@ -42,6 +43,16 @@ Tolinku.instance.setUserId('user_123');
 // Track a custom event
 await Tolinku.instance.track('purchase', properties: {'plan': 'growth'});
 ```
+
+The publishable key is all the SDK needs: deferred deep links work out your
+Appspace from it, so there is no Appspace ID to copy.
+
+In debug builds the SDK logs one line saying whether the key works, for example
+`Tolinku ready: Appspace "Pantry" (publishable key)`, or the reason it doesn't
+(`Tolinku: <what's wrong with the key>`). It comes from a small check-in sent
+in the background when you call `configure`. Release builds send it once per
+install and once per app update, and log nothing. To turn it off, pass
+`sendHello: false` to `configure`.
 
 ## Set it up with your AI tool
 
@@ -166,18 +177,15 @@ Recover deep link context for users who installed your app after clicking a link
 final deferred = Tolinku.instance.deferred;
 
 // The usual call: referrer first, device signals as the fallback.
-final link = await deferred.claimDeferredLink(
-  appspaceId: '64f0a1b2c3d4e5f60718', // your Appspace ID, from the dashboard under Settings
-);
+// No Appspace ID needed: the API key from configure names your Appspace.
+final link = await deferred.claimDeferredLink();
 if (link != null) {
   print(link.deepLinkPath); // e.g. "/merchant/xyz"
 }
 
 // Or go straight to one mechanism.
 final byToken = await deferred.claimByToken(token: 'abc123');
-final bySignals = await deferred.claimBySignals(
-  appspaceId: '64f0a1b2c3d4e5f60718',
-);
+final bySignals = await deferred.claimBySignals();
 ```
 
 The signals are read from the device, so nothing needs passing. Pass one only
@@ -201,9 +209,7 @@ device signals it can, and remembers that it asked:
 
 ```dart
 // Referrer first, device signals as the fallback.
-final link = await tolinku.deferred.claimDeferredLink(
-  appspaceId: '64f0a1b2c3d4e5f60718',
-);
+final link = await tolinku.deferred.claimDeferredLink();
 if (link != null) routeTo(link.deepLinkPath);
 ```
 
@@ -211,18 +217,15 @@ if (link != null) routeTo(link.deepLinkPath);
 and the claim-once bookkeeping to you:
 
 ```dart
-final link = await tolinku.deferred.claimBySignals(
-  appspaceId: '64f0a1b2c3d4e5f60718',
-);
+final link = await tolinku.deferred.claimBySignals();
 ```
 
-Both collect the device signals themselves, so neither needs anything beyond the
-Appspace ID. Both also accept the signals as parameters, and anything you pass is
+Both collect the device signals themselves, so neither needs any arguments.
+Both also accept the signals as parameters, and anything you pass is
 used ahead of what is collected:
 
 ```dart
 final link = await tolinku.deferred.claimBySignals(
-  appspaceId: '64f0a1b2c3d4e5f60718',
   timezone: 'Asia/Seoul',   // used instead of the collected value
 );
 ```
@@ -230,7 +233,7 @@ final link = await tolinku.deferred.claimBySignals(
 Choosing between them costs you nothing in control.
 
 It collects all four signals matching actually compares, so on iOS you can call
-it with nothing but the Appspace ID and still get a full match:
+it with no arguments and still get a full match:
 
 | Signal | Read from |
 |---|---|
@@ -250,13 +253,71 @@ If you have better values from elsewhere, pass them and they win.
 Call it once on first launch. Calling again is safe, but a claim is consumed the
 first time it succeeds, so a second call returns nothing.
 
-`appspaceId` is your Appspace ID, not your subdomain or slug. Copy it from the dashboard
-under **Integrate** or **Settings**.
+`appspaceId` is optional on every claim. The claim carries your publishable key
+and Tolinku takes the Appspace from it. Code that already passes it keeps
+working; if you pass it, it must be the key's own Appspace ID (not your
+subdomain or slug), or the claim is refused.
 
 The SDK reads the signals itself: language, screen size and pixel ratio from Dart, and the
 timezone from its own Android and iOS plugins, because Dart cannot express that one in the
 form matching compares against. Matching needs at least two signals to agree, so anything
 you can add on top of what is collected only helps.
+
+#### Tolinku Stamp: exact matching on iPhone (iOS 16 and later)
+
+Signal matching is a best guess. With Stamp switched on for your Appspace
+(Standard and up, and the trial), a tap on a store button on a Tolinku page also
+copies a link with a one-time code. After the install, show Apple's Paste
+button: one tap claims the install exactly, and iOS shows no "Allow Paste?" alert
+because the person chose to paste. Exact when the person taps through, best
+guess otherwise.
+
+```dart
+class Welcome extends StatefulWidget {
+  const Welcome({super.key});
+  @override
+  State<Welcome> createState() => _WelcomeState();
+}
+
+class _WelcomeState extends State<Welcome> {
+  bool _showPaste = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Tolinku.instance.deferred.stamp.isLikelyAvailable().then((yes) {
+      if (!mounted) return;
+      setState(() => _showPaste = yes);
+      if (!yes) _fallBack();
+    });
+  }
+
+  Future<void> _fallBack() async {
+    final link = await Tolinku.instance.deferred.claimDeferredLink();
+    if (link != null) navigateTo(link.deepLinkPath);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_showPaste) return const SizedBox.shrink();
+    return Column(children: [
+      const Text('Continue where you left off'),
+      TolinkuStampButton(onResult: (r) {
+        final link = r.link;
+        if (link != null) navigateTo(link.deepLinkPath); else _fallBack();
+      }),
+      TextButton(onPressed: _fallBack, child: const Text('Skip')),
+    ]);
+  }
+}
+```
+
+`isLikelyAvailable()` only asks iOS whether the clipboard holds something like a
+link, which doesn't notify the person; nothing reads the clipboard until they tap
+Paste, and the SDK then removes its own link. A match is remembered like any
+deferred claim; a miss isn't, so `claimDeferredLink()` can still match by
+signals. The button renders nothing on Android, the web and desktop. Apps with
+their own paste handling can call `Tolinku.instance.deferred.stamp.claim(pastedText)`.
 
 ### Deep Link Parsing
 
@@ -362,6 +423,7 @@ Tolinku.configure(
   apiKey: 'tolk_pub_your_api_key',     // Required. Your Tolinku publishable API key.
   baseUrl: 'https://api.tolinku.com', // Optional. API base URL.
   debug: false,                        // Optional. Enable debug logging.
+  sendHello: true,                     // Optional. Set false to skip the start-up check-in and its debug line.
 );
 
 // Set user identity at any time
@@ -377,7 +439,7 @@ await Tolinku.instance.dispose();
 
 | Method | Description |
 |--------|-------------|
-| `configure(apiKey:, baseUrl:, debug:)` | Initialize the SDK (static) |
+| `configure(apiKey:, baseUrl:, debug:, sendHello:)` | Initialize the SDK (static) |
 | `instance` | Access the configured singleton (static) |
 | `isConfigured` | Check if the SDK is initialized (static) |
 | `setUserId(userId)` | Set or clear the current user ID |
@@ -420,10 +482,12 @@ await Tolinku.instance.dispose();
 
 | Method | Description |
 |--------|-------------|
-| `claimDeferredLink(appspaceId:, ...signals, referrerProvider:, force:)` | Claim via the Play Install Referrer, falling back to device signals |
-| `claimBySignals(appspaceId:, timezone:, language:, screenWidth:, screenHeight:, devicePixelRatio:, osVersion:)` | Claim a deferred link by device signals |
-| `claimByToken(token:, appspaceId:)` | Claim a deferred link by token |
-| `claim(token:, appspaceId:)` | Alias of `claimByToken` |
+| `claimDeferredLink(appspaceId?:, ...signals, referrerProvider:, force:)` | Claim via the Play Install Referrer, falling back to device signals |
+| `claimBySignals(appspaceId?:, timezone:, language:, screenWidth:, screenHeight:, devicePixelRatio:, osVersion:)` | Claim a deferred link by device signals |
+| `stamp.isLikelyAvailable()` | Whether to show the Stamp Paste button (iOS 16+), without reading the clipboard |
+| `stamp.claim(pasted, appspaceId?:, clearClipboard:)` | Claim the install by a pasted Stamp link |
+| `claimByToken(token:, appspaceId?:)` | Claim a deferred link by token |
+| `claim(token:, appspaceId?:)` | Alias of `claimByToken` |
 
 ### `tolinku.messages`
 
@@ -466,6 +530,7 @@ invoke.
 
 | Declared type | Triggered by | What is sent |
 |---|---|---|
+| Other Data Types | `TolinkuStampButton`, `deferred.stamp.claim` | Only after the person taps Paste: the one-time code from a Tolinku link they copied. Used once to find their click, then discarded. Not linked to an identity. |
 | Other Data Types | `deferred.claimDeferredLink`, `deferred.claimBySignals` | IANA timezone and OS version from the iOS plugin, language, screen size and pixel ratio from Dart. Compared against the signals recorded at click time, then discarded. Not linked to an identity. |
 | Product Interaction | `trackLinkOpen`, `track`, and the ecommerce interaction events (`viewItem`, `addToCart`, `removeFromCart`, `viewCart`, `addToWishlist`, `share`, `rate`) | The event name and whatever properties you attach |
 | Search History | `ecommerce.search(searchTerm:)` | The term you pass |

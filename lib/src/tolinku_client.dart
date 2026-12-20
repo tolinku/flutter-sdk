@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 
@@ -8,6 +9,7 @@ import 'deferred.dart';
 import 'links.dart';
 import 'ecommerce.dart';
 import 'exceptions.dart';
+import 'hello.dart';
 import 'http_client.dart';
 import 'messages.dart';
 import 'referrals.dart';
@@ -161,12 +163,25 @@ class Tolinku {
   ///
   /// The [apiKey] should be a publishable key (starts with `tolk_pub_`).
   ///
+  /// Once configured, the SDK checks in with Tolinku in the background
+  /// (`POST /v1/api/sdk/hello`) so the dashboard can show that it started, and
+  /// the key is checked. In debug builds ([kDebugMode]) this happens on every
+  /// configure and prints one line saying whether the key works, such as
+  /// `Tolinku ready: Appspace "Pantry" (publishable key)`. In release builds it
+  /// is sent once per install and once per app update, and prints nothing. It
+  /// never blocks, never throws and is never retried. Pass [sendHello] `false`
+  /// to turn it off.
+  ///
   /// Throws [ArgumentError] if [apiKey] is empty or [baseUrl] is invalid.
   static void configure({
     required String apiKey,
     String baseUrl = 'https://api.tolinku.com',
     bool debug = false,
+    bool sendHello = true,
     @visibleForTesting http.Client? httpClient,
+    @visibleForTesting bool? debugBuild,
+    @visibleForTesting Future<String?> Function()? appVersion,
+    @visibleForTesting void Function(String line)? helloLog,
   }) {
     // Validate apiKey.
     if (apiKey.trim().isEmpty) {
@@ -231,7 +246,24 @@ class Tolinku {
     _instance = Tolinku._(httpClient: client);
     _instance!._startLifecycleFlush();
     _debugLog('Tolinku SDK v$tolinkuSdkVersion configured');
+
+    _pendingHello = null;
+    if (sendHello) {
+      _pendingHello = sendTolinkuHello(
+        client,
+        debugBuild: debugBuild ?? kDebugMode,
+        appVersion: appVersion ?? readAppVersion,
+        log: helloLog,
+      );
+    }
   }
+
+  static Future<void>? _pendingHello;
+
+  /// The check-in started by the last [configure], or null when none was
+  /// sent. It never completes with an error.
+  @visibleForTesting
+  static Future<void>? get pendingHello => _pendingHello;
 
   /// Returns the configured [Tolinku] singleton.
   ///

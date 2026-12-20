@@ -60,19 +60,19 @@ void main() {
     });
 
     test('configure attaches the observer', () {
-      Tolinku.configure(apiKey: 'tolk_pub_test');
+      Tolinku.configure(apiKey: 'tolk_pub_test', sendHello: false);
       expect(Tolinku.instance.hasLifecycleFlusher, isTrue);
     });
 
     test('dispose detaches it, so a torn down SDK stops observing', () async {
-      Tolinku.configure(apiKey: 'tolk_pub_test');
+      Tolinku.configure(apiKey: 'tolk_pub_test', sendHello: false);
       final instance = Tolinku.instance;
       await instance.dispose();
       expect(instance.hasLifecycleFlusher, isFalse);
     });
 
     test('a background transition after configure does not throw', () async {
-      Tolinku.configure(apiKey: 'tolk_pub_test');
+      Tolinku.configure(apiKey: 'tolk_pub_test', sendHello: false);
       // Nothing has been tracked, so flush finds an empty queue and makes no
       // request. What this proves is that the observer is really registered
       // with the binding and survives being called.
@@ -99,14 +99,14 @@ void main() {
     });
 
     test('flush() still reports the failure to a caller who awaits it', () async {
-      Tolinku.configure(apiKey: 'tolk_pub_test', httpClient: failing());
+      Tolinku.configure(apiKey: 'tolk_pub_test', httpClient: failing(), sendHello: false);
       await Tolinku.instance.track('custom.queued_event');
       await expectLater(Tolinku.instance.flush(), throwsA(isA<Object>()));
     });
 
     test('the background flush swallows it instead of crashing the app',
         () async {
-      Tolinku.configure(apiKey: 'tolk_pub_test', httpClient: failing());
+      Tolinku.configure(apiKey: 'tolk_pub_test', httpClient: failing(), sendHello: false);
       await Tolinku.instance.track('custom.queued_event');
 
       final binding = TestWidgetsFlutterBinding.instance;

@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.9.0
+
+### Added
+
+- Tolinku Stamp, exact deferred deep linking on iPhone (iOS 16 and later).
+  When someone taps a store button on a Tolinku page with Stamp on, the tap
+  copies a link with a one-time code. After the install, show
+  `TolinkuStampButton(onResult: ...)`: it is Apple's Paste button (a platform
+  view), so tapping it shows no "Allow Paste?" alert, and it claims the install
+  exactly by the code. `deferred.stamp.isLikelyAvailable()` says whether to
+  show it, without reading the clipboard, and `deferred.stamp.claim()` does the
+  claim for apps with their own paste handling. A match is remembered like any
+  deferred claim; a miss is not, so `claimDeferredLink()` can still fall back
+  to device signals. The button renders nothing off iOS. Needs the Stamp switch
+  on in the Appspace's settings (Standard and up, and the trial).
+- A start-up check-in. After `configure`, the SDK sends one request in the
+  background to `/v1/api/sdk/hello` with the publishable key, so the dashboard
+  can show that the SDK started and the key is checked. In debug builds
+  (`kDebugMode`) it is sent on every configure and logs one line saying whether
+  the key works, such as `Tolinku ready: Appspace "Pantry" (publishable key)`,
+  or `Tolinku: <the reason>` when it doesn't. Release builds send it once per
+  install and once per app update (the app version is read by the bundled
+  Android and iOS plugins) and log nothing. It never blocks, never throws and
+  is tried once, with a ten second limit. Pass `sendHello: false` to
+  `configure` to turn it off.
+
+### Changed
+
+- The Appspace ID is optional on `claimDeferredLink`, `claimBySignals`,
+  `claimByToken` and `claim`. Deferred claims now send the publishable key
+  (`X-API-Key`), and the server takes the Appspace from it, so
+  `claimDeferredLink()` needs no arguments. Code that passes `appspaceId` keeps
+  compiling and still sends it; it must then be the key's own Appspace, or the
+  server answers 403. A blank `appspaceId` is now treated as left out
+  instead of throwing `ArgumentError`.
+
 ## 0.8.3
 
 ### Added
