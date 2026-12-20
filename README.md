@@ -263,6 +263,62 @@ timezone from its own Android and iOS plugins, because Dart cannot express that 
 form matching compares against. Matching needs at least two signals to agree, so anything
 you can add on top of what is collected only helps.
 
+#### Tolinku Stamp: exact matching on iPhone (iOS 16 and later)
+
+Signal matching is a best guess. With Stamp switched on for your Appspace
+(Standard and up, and the trial), a tap on a store button on a Tolinku page also
+copies a link with a one-time code. After the install, show Apple's Paste
+button: one tap claims the install exactly, and iOS shows no "Allow Paste?" alert
+because the person chose to paste. Exact when the person taps through, best
+guess otherwise.
+
+```dart
+class Welcome extends StatefulWidget {
+  const Welcome({super.key});
+  @override
+  State<Welcome> createState() => _WelcomeState();
+}
+
+class _WelcomeState extends State<Welcome> {
+  bool _showPaste = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Tolinku.instance.deferred.stamp.isLikelyAvailable().then((yes) {
+      if (!mounted) return;
+      setState(() => _showPaste = yes);
+      if (!yes) _fallBack();
+    });
+  }
+
+  Future<void> _fallBack() async {
+    final link = await Tolinku.instance.deferred.claimDeferredLink();
+    if (link != null) navigateTo(link.deepLinkPath);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_showPaste) return const SizedBox.shrink();
+    return Column(children: [
+      const Text('Continue where you left off'),
+      TolinkuStampButton(onResult: (r) {
+        final link = r.link;
+        if (link != null) navigateTo(link.deepLinkPath); else _fallBack();
+      }),
+      TextButton(onPressed: _fallBack, child: const Text('Skip')),
+    ]);
+  }
+}
+```
+
+`isLikelyAvailable()` only asks iOS whether the clipboard holds something like a
+link, which doesn't notify the person; nothing reads the clipboard until they tap
+Paste, and the SDK then removes its own link. A match is remembered like any
+deferred claim; a miss isn't, so `claimDeferredLink()` can still match by
+signals. The button renders nothing on Android, the web and desktop. Apps with
+their own paste handling can call `Tolinku.instance.deferred.stamp.claim(pastedText)`.
+
 ### Deep Link Parsing
 
 Parse incoming deep links with a utility method (no SDK configuration required).
@@ -428,6 +484,8 @@ await Tolinku.instance.dispose();
 |--------|-------------|
 | `claimDeferredLink(appspaceId?:, ...signals, referrerProvider:, force:)` | Claim via the Play Install Referrer, falling back to device signals |
 | `claimBySignals(appspaceId?:, timezone:, language:, screenWidth:, screenHeight:, devicePixelRatio:, osVersion:)` | Claim a deferred link by device signals |
+| `stamp.isLikelyAvailable()` | Whether to show the Stamp Paste button (iOS 16+), without reading the clipboard |
+| `stamp.claim(pasted, appspaceId?:, clearClipboard:)` | Claim the install by a pasted Stamp link |
 | `claimByToken(token:, appspaceId?:)` | Claim a deferred link by token |
 | `claim(token:, appspaceId?:)` | Alias of `claimByToken` |
 
@@ -472,6 +530,7 @@ invoke.
 
 | Declared type | Triggered by | What is sent |
 |---|---|---|
+| Other Data Types | `TolinkuStampButton`, `deferred.stamp.claim` | Only after the person taps Paste: the one-time code from a Tolinku link they copied. Used once to find their click, then discarded. Not linked to an identity. |
 | Other Data Types | `deferred.claimDeferredLink`, `deferred.claimBySignals` | IANA timezone and OS version from the iOS plugin, language, screen size and pixel ratio from Dart. Compared against the signals recorded at click time, then discarded. Not linked to an identity. |
 | Product Interaction | `trackLinkOpen`, `track`, and the ecommerce interaction events (`viewItem`, `addToCart`, `removeFromCart`, `viewCart`, `addToWishlist`, `share`, `rate`) | The event name and whatever properties you attach |
 | Search History | `ecommerce.search(searchTerm:)` | The term you pass |

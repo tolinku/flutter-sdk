@@ -1,4 +1,6 @@
 import 'exceptions.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device_signals.dart';
@@ -8,12 +10,17 @@ import 'install_referrer_native.dart';
 import 'http_client.dart';
 import 'models.dart';
 
+part 'stamp.dart';
+
 /// Provides deferred deep link claiming via the Tolinku API.
 class Deferred {
   /// Creates a [Deferred] instance backed by the given [httpClient].
   const Deferred(this._httpClient);
 
   final TolinkuHttpClient _httpClient;
+
+  /// Exact matching on iPhone through Apple's Paste button. See [Stamp].
+  Stamp get stamp => Stamp._(this);
 
   /// Claims a deferred deep link by its [token].
   ///
